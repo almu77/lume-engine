@@ -25,6 +25,7 @@ def main():
         out.append({
             "row_id": r["row_id"], "video_tag": r["video_tag"], "account": r["account"],
             "mission": r.get("mission", ""), "target_niche": r.get("target_niche", ""),
+            "test": r.get("test", ""),
             "file_name": "lume_" + r["video_tag"],
             "hook": r.get("final_hook") or r.get("proposed_hook", ""),
             "description": r.get("final_description") or r.get("proposed_description", ""),

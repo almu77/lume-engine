@@ -20,6 +20,11 @@ Guards (all ported from Tough Hair, plus the Lume mission checks):
         A steer (console-config next_batch_notes) can change the mix: pass --mix-override.
   (formats with angles.csv `niche_free` = yes skip the reserved-niche check: Me vs Alarm and
    Alarm Won't Turn Off are general on every account, style-memory §36/§37)
+  STOP  test labels (from batch 2026-12-18, Alp 2026-12-17): every row carries one of
+        schema.TEST_LABELS; the batch's (test, mission) counts match tests.csv exactly (every
+        row not listed there is Control); every active account keeps at least one Control.
+        --mix-override skips the count check, not the label check.
+  NOTE  the same test label twice on one account
   INFO  mission x format coverage for the batch       (feeds the mission validation test)
 
 Usage:  python3 scripts/make_review_json.py <batch_date> [--mix-override]
@@ -32,7 +37,7 @@ from collections import Counter
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from schema import COPY_FIELDS  # noqa: E402
+from schema import COPY_FIELDS, TEST_LABELS, CONTROL_LABEL, TEST_FROM_BATCH  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG = os.path.join(ROOT, "script-log.csv")
@@ -151,6 +156,37 @@ def main():
                     stops.append(f"pair {', '.join(accts)}: format {no} {n} times; give each account "
                                  "in a pair a different test angle")
 
+    # Test labels (Alp, 2026-12-17). tests.csv: test,mission,daily_count - the day's test videos.
+    if batch >= TEST_FROM_BATCH:
+        for r in rows:
+            if (r.get("test") or "").strip() not in TEST_LABELS:
+                stops.append(f"{r['row_id']}: test {r.get('test')!r} - must be one of {TEST_LABELS}")
+        plan = {}
+        for t in read_csv("tests.csv"):
+            k = ((t.get("test") or "").strip(), (t.get("mission") or "").strip().lower())
+            if (t.get("daily_count") or "").strip().isdigit():
+                plan[k] = plan.get(k, 0) + int(t["daily_count"])
+        for (lab, _m) in plan:
+            if lab not in TEST_LABELS or lab == CONTROL_LABEL:
+                stops.append(f"tests.csv: {lab!r} is not a test label")
+        if "--mix-override" not in sys.argv:
+            if not plan:
+                stops.append("tests.csv is missing or empty - the daily test plan lives there")
+            have = Counter(((r.get("test") or "").strip(), (r.get("mission") or "").strip().lower())
+                           for r in rows if (r.get("test") or "").strip() != CONTROL_LABEL)
+            for k in sorted(set(plan) | set(have)):
+                if plan.get(k, 0) != have.get(k, 0):
+                    stops.append(f"test plan: [{k[0]}] on {k[1]}: {have.get(k, 0)} rows, "
+                                 f"tests.csv says {plan.get(k, 0)}")
+            for acct, rs in by_acct.items():
+                if not any((r.get("test") or "").strip() == CONTROL_LABEL for r in rs):
+                    stops.append(f"{acct}: no [Control] video - every account keeps one as its baseline")
+        for acct, rs in by_acct.items():
+            c = Counter((r.get("test") or "").strip() for r in rs)
+            for lab, n in c.items():
+                if lab and lab != CONTROL_LABEL and n > 1:
+                    notes.append(f"{acct}: [{lab}] on {n} videos - spread a test across accounts")
+
     if stops:
         print("STOP - fix these in script-log.csv (or accounts.csv / missions.csv) and re-run:")
         for s in stops:
@@ -195,7 +231,8 @@ def main():
             "row_id": r["row_id"], "account": r.get("account", ""), "video_tag": r.get("video_tag", ""),
             "angle_no": r.get("angle_no", ""), "angle_name": r.get("angle", ""),
             "format": r.get("format", ""), "mission": r.get("mission", ""),
-            "target_niche": r.get("target_niche", ""), "timing_target": r.get("timing_target", ""),
+            "target_niche": r.get("target_niche", ""), "test": r.get("test", ""),
+            "timing_target": r.get("timing_target", ""),
             "rationale": r.get("rationale", ""), "status": r.get("status") or "draft",
         }
         for f in COPY_FIELDS:

@@ -38,6 +38,9 @@ def build_script_cell(r):
     each part [TAG]-prefixed so the cell is scannable on a shoot day and can be split back
     into columns programmatically later."""
     parts = []
+    test = (r.get("test") or "").strip()
+    if test:
+        parts.append(f"[{test}]")   # the test label sits above [HOOK] (Alp, 2026-12-17)
     hook = r.get("final_hook") or r.get("proposed_hook", "")
     if hook:
         parts.append("[HOOK] " + hook.strip())

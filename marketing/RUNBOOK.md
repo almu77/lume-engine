@@ -74,9 +74,37 @@ name a person, a time or a consequence?
 | angle_no / angle / format | The `angles.csv` row. |
 | **mission** | One of `missions.csv` (`none` when no mission is shown). |
 | **target_niche** | Who the hook is aimed at (see §5). |
+| **test** | Which test the video is in: `Third-person Frame`, `Native Captions`, `Third-person Caption` or `Control` (from batch 2026-12-18, see below). |
 
 Hook / script / app demo / CTA are merged into the sheet's single **Script** cell with
-`[HOOK]` / `[APP]` / `[CTA]` prefixes (same as Tough Hair).
+`[HOOK]` / `[APP]` / `[CTA]` prefixes (same as Tough Hair). From batch 2026-12-18 the cell opens
+with the test label on its own line, above `[HOOK]`:
+
+```
+[Native Captions]
+[HOOK] my alarm won't shut up until I pass a pop quiz 😭
+...
+```
+
+### Test labels (Alp, 2026-12-17)
+
+Every script carries exactly one `test` label (`schema.TEST_LABELS`). **One label = one changed
+variable; a test video keeps everything else at that mission's Control default (no double tests).**
+
+| Label | The one thing that changes | Stays at the default |
+|---|---|---|
+| `Third-person Frame` | the **opening shot**: a third-person / tripod first frame (e.g. door opens on him in bed, alarm ringing, he grabs the phone) | caption wording, Snapchat caption style, mission, rest of the video |
+| `Native Captions` | the **caption style**: TikTok-native on-screen text instead of the Snapchat bar (edit only) | caption wording, shots, mission |
+| `Third-person Caption` | the **hook wording**: a third-person setup (`my gf set my alarm so I have to ...`) | shots, Snapchat caption style, mission |
+| `Control` | nothing | everything |
+
+How many of each a day, and on which missions, is data: **`tests.csv`** (`test,mission,daily_count`;
+every row not listed there is `Control`). The current plan and the per-account table are in
+style-memory. `make_review_json.py` STOPs on a missing/unknown label, on counts that don't match
+`tests.csv`, and on an account with no `Control` video. Put the label in the `test` field only,
+not in the hook or script text: the sheet cell, console card and post list add it themselves.
+The shoot sheet prints the label on every take that has one (`**<tag>** · [Third-person Frame] · ...`)
+and lists the day's tests at the top, so the tripod and the TikTok-caption edits are not missed.
 
 **Default description (starting point, not yet tested):**
 `the app's called Lume btw #alarm #wakeupearly #morningroutine #snooze #productivity`

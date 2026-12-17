@@ -13,7 +13,7 @@ COPY_FIELDS = ["hook", "script", "app_demo", "cta", "description"]
 # script-log.csv - the permanent record. Append-only; never rewritten in place.
 LOG_COLUMNS = (
     ["row_id", "batch_date", "account", "video_tag",
-     "angle_no", "angle", "format", "mission", "target_niche",
+     "angle_no", "angle", "format", "mission", "target_niche", "test",
      "timing_target", "rationale"]
     + [f"{p}_{f}" for f in COPY_FIELDS for p in ("proposed", "final")]
     + [f"{f}_edited" for f in COPY_FIELDS]
@@ -47,3 +47,16 @@ TAG_INDEX_FILE = "lume-tag-index.csv"
 SCHEMA_FILE = "lume-sheet-schema.csv"
 
 STATUSES = ["draft", "approved", "rewrite", "killed", "synced"]
+
+# Test labels (Alp, 2026-12-17). Every script from batch 2026-12-18 carries exactly one; it is
+# printed as the first line of the sheet's Script cell, above [HOOK], e.g. "[Native Captions]".
+# One label = one changed variable; a test video changes nothing else (no double tests).
+#   Third-person Frame    - only the opening shot changes (third-person / tripod first frame)
+#   Native Captions       - only the caption style changes (TikTok-native text, not the Snapchat bar)
+#   Third-person Caption  - only the hook wording changes ("my gf set my alarm so I have to ...")
+#   Control               - the mission's current default, unchanged
+# How many of each a day, and on which missions, is DATA: tests.csv in the console database.
+TEST_LABELS = ["Third-person Frame", "Native Captions", "Third-person Caption", "Control"]
+CONTROL_LABEL = "Control"
+# Rows logged before the test field existed have it blank; they render with no label line.
+TEST_FROM_BATCH = "2026-12-18"

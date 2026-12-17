@@ -5,7 +5,9 @@ Claude writes the drafts as a JSON list (one object per script) and runs this, r
 hand-editing the CSV - multi-line script cells are easy to corrupt by hand.
 
 Each object needs: batch_date, account, video_tag, angle_no, angle, format, mission,
-target_niche, timing_target, rationale, hook, script, app_demo, cta, description.
+target_niche, test, timing_target, rationale, hook, script, app_demo, cta, description.
+`test` is one of schema.TEST_LABELS (Third-person Frame / Native Captions / Third-person Caption /
+Control), without brackets.
 row_id is generated as <video_tag>-<nn>.
 
 A REWRITE round uses --rewrite: objects carry row_id + the five copy fields, and the
@@ -20,11 +22,17 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from schema import COPY_FIELDS  # noqa: E402
+from schema import COPY_FIELDS, TEST_LABELS  # noqa: E402
 from log_io import read_log, write_log  # noqa: E402
 
 REQUIRED = ["batch_date", "account", "video_tag", "angle_no", "angle", "format", "mission",
-            "target_niche", "timing_target", "rationale"] + COPY_FIELDS
+            "target_niche", "test", "timing_target", "rationale"] + COPY_FIELDS
+
+
+def clean_test(v):
+    """'[Native Captions]' / 'native captions' -> 'Native Captions'; None if not a label."""
+    v = str(v or "").strip().strip("[]").strip().lower()
+    return next((t for t in TEST_LABELS if t.lower() == v), None)
 
 
 def main():
@@ -56,6 +64,12 @@ def main():
             for k in ("rationale", "mission", "target_niche", "timing_target"):
                 if k in it:
                     r[k] = it[k]
+            if "test" in it:
+                t = clean_test(it["test"])
+                if t is None:
+                    print(f"FAIL: {r['row_id']}: test {it['test']!r} is not one of {TEST_LABELS}")
+                    return 1
+                r["test"] = t
             r["status"] = "draft"
             r["action"] = ""
         write_log(rows)
@@ -70,6 +84,12 @@ def main():
             print(f"FAIL: item {i} ({it.get('video_tag')}) missing: {', '.join(miss)} "
                   "(use 'none' for an intentionally empty CTA/mission)")
             return 1
+        t = clean_test(it["test"])
+        if t is None:
+            print(f"FAIL: item {i} ({it.get('video_tag')}): test {it['test']!r} is not one of "
+                  f"{TEST_LABELS}")
+            return 1
+        it["test"] = t
         if it["video_tag"] in existing_tags:
             print(f"FAIL: tag {it['video_tag']} already in script-log.csv")
             return 1
