@@ -24,6 +24,8 @@ Guards (all ported from Tough Hair, plus the Lume mission checks):
         schema.TEST_LABELS; the batch's (test, mission) counts match tests.csv exactly (every
         row not listed there is Control); every active account keeps at least one Control.
         --mix-override skips the count check, not the label check.
+  STOP  an account missing a test its accounts.csv `required_tests` asks for every batch
+        (e.g. realtimejake: Third-person Frame, Alp 2026-12-21). Not skipped by --mix-override.
   NOTE  the same test label twice on one account
   INFO  mission x format coverage for the batch       (feeds the mission validation test)
 
@@ -181,6 +183,16 @@ def main():
             for acct, rs in by_acct.items():
                 if not any((r.get("test") or "").strip() == CONTROL_LABEL for r in rs):
                     stops.append(f"{acct}: no [Control] video - every account keeps one as its baseline")
+        for acct, a in accounts.items():
+            if (a.get("status") or "").strip() != "active":
+                continue
+            labs = {(r.get("test") or "").strip() for r in by_acct.get(acct, [])}
+            for need in [x.strip() for x in (a.get("required_tests") or "").split(",") if x.strip()]:
+                if need not in TEST_LABELS:
+                    stops.append(f"accounts.csv: {acct} required_tests {need!r} is not a test label")
+                elif need not in labs:
+                    stops.append(f"{acct}: needs at least one [{need}] video every batch "
+                                 f"(accounts.csv required_tests)")
         for acct, rs in by_acct.items():
             c = Counter((r.get("test") or "").strip() for r in rs)
             for lab, n in c.items():

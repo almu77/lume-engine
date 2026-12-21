@@ -100,7 +100,8 @@ variable; a test video keeps everything else at that mission's Control default (
 
 How many of each a day, and on which missions, is data: **`tests.csv`** (`test,mission,daily_count`;
 every row not listed there is `Control`). The current plan and the per-account table are in
-style-memory. `make_review_json.py` STOPs on a missing/unknown label, on counts that don't match
+style-memory. An account can also require a test in every batch: accounts.csv `required_tests`
+(comma-separated labels; realtimejake = `Third-person Frame`, Alp 2026-12-21). `make_review_json.py` STOPs on a missing/unknown label, on counts that don't match
 `tests.csv`, and on an account with no `Control` video. Put the label in the `test` field only,
 not in the hook or script text: the sheet cell, console card and post list add it themselves.
 The shoot sheet prints the label on every take that has one (`**<tag>** · [Third-person Frame] · ...`)
