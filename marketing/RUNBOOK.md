@@ -234,8 +234,14 @@ Rules carried from Tough Hair:
    **CapCut project, export and desktop file is named `lume_<tag>`** (`lume_realtimejake1.mp4`),
    never the bare tag. The console shows that file name on every card; quote it in the batch
    report.
-4. **Re-read the index right before upload** and pass `--verify-tags` to `make_sheet_inbox.py`
-   (the 06-21 / 06-22 collision lesson).
+4. **Draft tags are provisional; the real tag is given at upload** (Alp, 2026-12-24: always the
+   next number in line, no skips). Re-read the index right before upload and pass
+   `--verify-tags` with every account to `make_sheet_inbox.py`. It renumbers the approved rows
+   to follow the sheet and updates the log, review cards and shoot sheet. If the next tag is
+   still held by an older draft that was never reviewed, draft with the next free number: the
+   upload closes the gap.
+5. **Reposts** come from the Repost maker page through the same inbox file and take the next
+   tags in line too. Their Script cell is `<original tag> repost`.
 
 ## 8. Sheet mapping
 
@@ -302,7 +308,7 @@ All paths below are relative to `lume/marketing/` (on Alp's machine via the devi
 - **Drive filename collision with Tough Hair.** Always the `lume-` names. See SETUP.md.
 - **Never process a decisions file raw.** Unique filename per save + `complete:true`
   sentinel + round check (lost two rows on 2026-07-02 without them).
-- **Tags reserved at draft aren't safe at write time.** Verify before upload.
+- **Tags on drafts are provisional.** `make_sheet_inbox.py --verify-tags` gives the real ones at upload.
 - **Console needs Chrome or Edge** (File System Access API). Copy-summary is the fallback.
 - **Log every row**, accepts included: the reason corpus is the asset.
 - **Don't script unconfirmed features** (rep counts, the wake-up call's dialogue).

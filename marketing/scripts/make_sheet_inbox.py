@@ -7,23 +7,33 @@ create_file) with the exact name `lume-video-data-inbox.csv`.
   *** NEVER name it video-data-inbox.csv - that is the Tough Hair inbox, and the Tough Hair
       Apps Script (still installed) would insert these rows into the Tough Hair sheet. ***
 
-  *** BEFORE UPLOADING: re-read lume-tag-index.csv and pass --verify-tags. Tags reserved at
-      draft time can be consumed by another batch before this one syncs; the sync dedupes by
-      tag and would silently skip the colliding rows (bit Tough Hair twice, 06-21 and 06-22). ***
+  *** BEFORE UPLOADING: re-read lume-tag-index.csv and pass --verify-tags. ***
+
+A tag shown on a draft is PROVISIONAL (Alp, 2026-12-24: always the next number in line, no
+skips). The real tag is given here: each account's approved rows are renumbered to live max + 1,
++ 2, ... so batches that were never reviewed, killed scripts and reposts added from the Repost
+maker page leave no gap and cause no collision. The new tags are written to script-log.csv,
+review.json and shoot-sheet.md; row_id never changes. Rows of this batch still waiting for a
+rewrite are renumbered to follow on.
+
+Rows are marked "sent to sheet as <tag>". If a sent row is still unsynced and the live max has
+reached its tag, it is probably in the sheet already: this STOPS instead of adding it twice.
 
 Usage:
   python3 scripts/make_sheet_inbox.py <batch_date> --verify-tags realtimejake=0,realjakemu=4
+  add --resend only after checking that the sent rows are NOT in the sheet
 """
 import csv
+import json
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from schema import INBOX_COLUMNS, INBOX_FILE  # noqa: E402
+from log_io import read_log, write_log  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG = os.path.join(ROOT, "script-log.csv")
 OUT = os.path.join(ROOT, INBOX_FILE)
 TAG_RE = re.compile(r"^([a-z][a-z0-9_.]*?)(\d+)$")
 
@@ -61,6 +71,46 @@ def build_script_cell(r):
     return "\n".join(parts)
 
 
+SENT_RE = re.compile(r"sent to sheet as (\S+)")
+
+
+def renumber(rows, live_max):
+    """Give this batch's unsynced rows the next numbers in line. Approved rows come first, then
+    the ones still in draft/rewrite. Returns {row_id: (old_tag, new_tag)} for changed rows."""
+    changed = {}
+    for acct, top in live_max.items():
+        mine = [r for r in rows if r.get("account", "").strip() == acct]
+        mine.sort(key=lambda r: (r["status"] != "approved", parse_tag(r["video_tag"])[1] or 0))
+        for i, r in enumerate(mine, 1):
+            new = f"{acct}{top + i}"
+            if r["video_tag"] != new:
+                changed[r["row_id"]] = (r["video_tag"], new)
+                r["video_tag"] = new
+    return changed
+
+
+def update_console_files(changed):
+    """Carry the new tags into what Alp sees: the review cards and the shoot sheet."""
+    p = os.path.join(ROOT, "review.json")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            rv = json.load(fh)
+        for r in rv.get("rows", []):
+            if r.get("row_id") in changed:
+                r["video_tag"] = changed[r["row_id"]][1]
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(rv, fh, ensure_ascii=False, indent=1)
+    p = os.path.join(ROOT, "shoot-sheet.md")
+    if os.path.exists(p):
+        new = dict(changed.values())
+        with open(p, encoding="utf-8") as fh:
+            txt = fh.read()
+        # one pass, so 202 -> 203 and 203 -> 204 can't chain; whole tags only, lume_ prefix allowed
+        pat = re.compile("(?<![a-z0-9])(" + "|".join(map(re.escape, new)) + r")(?!\d)")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(pat.sub(lambda m: new[m.group(1)], txt))
+
+
 def main():
     if len(sys.argv) < 2:
         print("usage: make_sheet_inbox.py <batch_date> [--verify-tags acct=max,acct=max]")
@@ -72,32 +122,50 @@ def main():
             acct, _, val = part.partition("=")
             live_max[acct.strip()] = int(val or 0)
 
-    with open(LOG, newline="", encoding="utf-8") as fh:
-        rows = [r for r in csv.DictReader(fh)
-                if r.get("batch_date") == batch and r.get("status") == "approved"]
+    log = read_log()
+    batch_rows = [r for r in log if r.get("batch_date") == batch]
+    rows = [r for r in batch_rows if r.get("status") == "approved"]
     if not rows:
         print(f"FAIL: no approved rows for batch {batch}.")
         return 1
 
-    collisions, seen = [], set()
     for r in rows:
-        acct, num = parse_tag(r.get("video_tag"))
-        if acct is None:
+        if parse_tag(r.get("video_tag"))[0] is None:
             print(f"FAIL: unparseable tag {r.get('video_tag')!r} on row {r['row_id']}")
             return 1
-        if r["video_tag"] in seen:
-            collisions.append((r["row_id"], r["video_tag"], "duplicate inside this batch"))
-        seen.add(r["video_tag"])
-        if acct in live_max and num <= live_max[acct]:
-            collisions.append((r["row_id"], r["video_tag"], f"live max is {live_max[acct]}"))
-    if collisions:
-        print("STOP - tag collisions:")
-        for rid, tag, why in collisions:
-            print(f"  {rid}: {tag} ({why})")
-        print("Bump these tags in script-log.csv and re-run. Do NOT upload as-is.")
-        return 2
+
+    if live_max:
+        missing = sorted({r["account"].strip() for r in rows} - set(live_max))
+        if missing:
+            print(f"STOP - no live max given for {', '.join(missing)}. Read lume-tag-index.csv and "
+                  "pass every account (use 0 only for an account with no rows in the sheet).")
+            return 2
+        landed = []
+        for r in rows:
+            sent = SENT_RE.findall(r.get("notes") or "")
+            acct, num = parse_tag(sent[-1]) if sent else (None, None)
+            if acct and num <= live_max.get(acct, 0):
+                landed.append((r["row_id"], sent[-1]))
+        if landed and "--resend" not in sys.argv:
+            print("STOP - these rows were already sent and the sheet has reached their tags:")
+            for rid, tag in landed:
+                print(f"  {rid}: {tag}")
+            print("Look them up in the sheet. There: run mark_synced.py. Not there: re-run with --resend.")
+            return 2
+        changed = renumber([r for r in batch_rows if r.get("status") in ("approved", "draft", "rewrite")],
+                           live_max)
+        for r in rows:
+            note = SENT_RE.sub("", r.get("notes") or "").strip(" |")
+            r["notes"] = (note + " | " if note else "") + f"sent to sheet as {r['video_tag']}"
+        write_log(log)
+        if changed:
+            update_console_files(changed)
+            print(f"renumbered {len(changed)} row(s) to the next tags in line:")
+            for rid, (old, new) in changed.items():
+                print(f"  {rid}: {old} -> {new}")
     if not live_max:
-        print("WARNING: ran without --verify-tags. Re-read lume-tag-index.csv and re-run with it.")
+        print("WARNING: ran without --verify-tags, so the tags are still provisional. Do NOT upload. "
+              "Re-read lume-tag-index.csv and re-run with it.")
 
     with open(OUT, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=INBOX_COLUMNS)
